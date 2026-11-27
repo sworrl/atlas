@@ -1,0 +1,8 @@
+[Unit]
+Description=Daily GIBS seed for atlas
+[Timer]
+OnCalendar=*-*-* 09:30 UTC
+RandomizedDelaySec=20m
+Persistent=true
+[Install]
+WantedBy=timers.target

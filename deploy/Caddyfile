@@ -1,0 +1,79 @@
+# atlas: HTTPS front for atlasd (127.0.0.1:8080). LAN only (override ATLAS_DOMAIN / ATLAS_BIND_IP via environment,
+# nftables restricts sources to private ranges; nothing is port-forwarded).
+{
+	admin localhost:2019
+	auto_https off
+	servers {
+		# HTTP/3 (QUIC, UDP 443) with h2 / h1.1 fallback; Caddy advertises it via Alt-Svc.
+		protocols h1 h2 h3
+		timeouts {
+			read_header 10s
+			idle 5m
+		}
+	}
+}
+
+(proxy) {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8080 {
+		flush_interval -1
+		# real client address for atlasd's trusted-LAN check (Caddy ignores
+		# client-supplied forwarding headers: no trusted_proxies configured)
+		header_up X-Real-IP {remote_host}
+		transport http {
+			keepalive 5m
+			keepalive_idle_conns 256
+			keepalive_idle_conns_per_host 256
+		}
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		-Server
+	}
+	log {
+		output file /var/log/caddy/atlas-access.log {
+			roll_size 20MiB
+			roll_keep 5
+		}
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					replace key REDACTED
+				}
+				request>headers>X-Atlas-Key delete
+				request>headers>Authorization delete
+				request>headers>Cookie delete
+			}
+		}
+	}
+}
+
+https://{$ATLAS_DOMAIN:atlas.example.com}:443 {
+	bind {$ATLAS_BIND_IP:0.0.0.0}
+	tls /etc/atlas/tls/fullchain.pem /etc/atlas/tls/key.pem {
+		protocols tls1.3
+	}
+	import proxy
+}
+
+# Optional mutual-TLS endpoint for server-to-server clients (client cert signed
+# by /etc/atlas/mtls/ca.crt AND an API key are both required).
+https://{$ATLAS_DOMAIN:atlas.example.com}:8443 {
+	bind {$ATLAS_BIND_IP:0.0.0.0}
+	tls /etc/atlas/tls/fullchain.pem /etc/atlas/tls/key.pem {
+		protocols tls1.3
+		client_auth {
+			mode require_and_verify
+			trusted_ca_cert_file /etc/atlas/mtls/ca.crt
+		}
+	}
+	import proxy
+}
+
+http://{$ATLAS_DOMAIN:atlas.example.com}:80 {
+	bind {$ATLAS_BIND_IP:0.0.0.0}
+	redir https://{$ATLAS_DOMAIN:atlas.example.com}{uri} permanent
+}

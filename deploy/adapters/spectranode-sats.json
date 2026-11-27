@@ -1,0 +1,15 @@
+{
+  "_comment": "Satellite sub-points (live) and the ISS ground track. Public orbital data. Ready to enable.",
+  "layers": [
+    {"id": "spectranode.sats", "name": "Satellites (sub-points)", "kind": "live", "ttl_s": 180, "visibility": "lan", "style": {"color": "#975a16"},
+     "link_template": "https://spectranode.example.com/#d/sat/{norad}", "source": "SpectraNode /api/sats"},
+    {"id": "spectranode.iss-track", "name": "ISS ground track", "kind": "static", "visibility": "lan", "style": {"color": "#975a16"},
+     "source": "SpectraNode /api/iss/track"}
+  ],
+  "adapters": [
+    {"id": "spectranode-sats", "layer": "spectranode.sats", "url": "http://spectranode.local:8090/api/sats",
+     "interval_s": 30, "transform": "spectranode.sats", "options": {"ttl_s": "120"}, "enabled": true, "replace": true},
+    {"id": "spectranode-iss-track", "layer": "spectranode.iss-track", "url": "http://spectranode.local:8090/api/iss/track",
+     "interval_s": 600, "transform": "spectranode.sat_track", "options": {"name": "ISS"}, "enabled": true, "replace": true}
+  ]
+}

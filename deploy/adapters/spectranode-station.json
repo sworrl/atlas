@@ -1,0 +1,7 @@
+{
+  "_comment": "The station itself. Exact home position, so the layer is PRIVATE (only keys with poi:read:spectranode / poi:write:spectranode see it). To share LAN-wide set visibility lan AND options.round_m (e.g. 1000).",
+  "layer": {"id": "spectranode.station", "name": "SpectraNode station", "kind": "static", "visibility": "private", "style": {"color": "#c53030"},
+            "link_template": "https://spectranode.example.com/", "source": "SpectraNode /api/link/station"},
+  "adapter": {"id": "spectranode-station", "layer": "spectranode.station", "url": "http://spectranode.local:8090/api/link/station",
+              "interval_s": 3600, "transform": "spectranode.station", "options": {}, "enabled": true, "replace": true}
+}

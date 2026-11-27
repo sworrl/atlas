@@ -1,0 +1,8 @@
+{
+  "_comment": "NOAA Weather Radio transmitters with SpectraNode's terrain path verdicts. Public data. Ready to enable.",
+  "layer": {"id": "spectranode.nwr", "name": "NOAA Weather Radio (reach)", "kind": "static", "visibility": "lan", "style": {"color": "#c05621"},
+            "link_template": "https://spectranode.example.com/#map",
+            "description": "NWR transmitters: path verdict, predicted level, how often the station hears them.", "source": "SpectraNode /api/link/transmitters", "attribution": "NOAA NWS; SpectraNode link math"},
+  "adapter": {"id": "spectranode-nwr", "layer": "spectranode.nwr", "url": "http://spectranode.local:8090/api/link/transmitters",
+              "interval_s": 3600, "transform": "spectranode.transmitters", "options": {"categories": "nwr"}, "enabled": true, "replace": true}
+}

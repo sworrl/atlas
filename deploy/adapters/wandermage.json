@@ -1,0 +1,9 @@
+{
+  "_comment": "WanderMage data routes need a short-lived user JWT, so a pull adapter is not practical; WanderMage should PUSH (see docs/integrations/atlas.md in the WanderMage repo). These layers are what it pushes into. The transforms wandermage.trips / wandermage.pois exist for a pull if WanderMage later adds a long-lived service key.",
+  "layers": [
+    {"id": "wandermage.trips", "name": "Trips (routes)", "kind": "static", "visibility": "private", "style": {"color": "#2f855a", "width": 3},
+     "link_template": "https://wander-mage.com/trips/{trip_id}", "source": "WanderMage"},
+    {"id": "wandermage.campgrounds", "name": "Campgrounds & stops", "kind": "static", "visibility": "lan", "style": {"color": "#2f855a"},
+     "link_template": "https://wander-mage.com/places", "source": "WanderMage"}
+  ]
+}

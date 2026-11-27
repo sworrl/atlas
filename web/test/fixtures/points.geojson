@@ -1,0 +1,5 @@
+{"type":"FeatureCollection","features":[
+ {"type":"Feature","properties":{"name":"Gauge A","folder":"Water"},"geometry":{"type":"Point","coordinates":[-79.9,39.6]}},
+ {"type":"Feature","properties":{"name":"Gauge B","folder":"Water"},"geometry":{"type":"Point","coordinates":[-79.8,39.5]}},
+ {"type":"Feature","properties":{"name":"Road","folder":"Roads"},"geometry":{"type":"LineString","coordinates":[[-79.9,39.6],[-79.8,39.5]]}}
+]}

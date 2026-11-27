@@ -1,0 +1,23 @@
+[Unit]
+Description=atlas LAN map/tile server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=atlas
+Group=atlas
+ExecStart=/usr/local/bin/atlasd serve -config /etc/atlas/atlas.json
+Restart=on-failure
+RestartSec=5
+MemoryHigh=18G
+MemoryMax=22G
+LimitNOFILE=65536
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/srv/atlas /var/lib/atlas
+ReadOnlyPaths=/etc/atlas /opt/atlas
+
+[Install]
+WantedBy=multi-user.target

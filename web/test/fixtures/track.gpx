@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="fixture" xmlns="http://www.topografix.com/GPX/1/1">
+  <wpt lat="40.0150000" lon="-105.2705000"><name>Trailhead</name></wpt>
+  <wpt lat="40.0250000" lon="-105.1805000"><name>Supply</name></wpt>
+  <trk><name>Drive</name><trkseg>
+    <trkpt lat="40.0150000" lon="-105.2705000"><ele>1655</ele></trkpt>
+    <trkpt lat="40.0200000" lon="-105.2255000"><ele>1620</ele></trkpt>
+    <trkpt lat="40.0250000" lon="-105.1805000"><ele>1590</ele></trkpt>
+  </trkseg></trk>
+</gpx>

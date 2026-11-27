@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+<Document>
+  <name>Fixture trip</name>
+  <Style id="red"><LineStyle><color>ff0000ff</color><width>4</width></LineStyle><PolyStyle><color>660000ff</color></PolyStyle></Style>
+  <Folder>
+    <name>Camps</name>
+    <Placemark><name>Camp one</name><description>Flat site by the creek</description><Point><coordinates>-105.2051234,40.0012345</coordinates></Point></Placemark>
+    <Placemark><name>Camp two</name><Point><coordinates>-105.1001234,40.0412345</coordinates></Point></Placemark>
+  </Folder>
+  <Folder>
+    <name>Routes</name>
+    <Placemark><name>Ridge walk</name><styleUrl>#red</styleUrl><LineString><coordinates>-105.20,40.00 -105.19,40.01 -105.18,40.015</coordinates></LineString></Placemark>
+    <Folder>
+      <name>Areas</name>
+      <Placemark><name>Meadow</name><styleUrl>#red</styleUrl><Polygon><outerBoundaryIs><LinearRing><coordinates>-105.21,39.99 -105.20,39.99 -105.20,40.00 -105.21,40.00 -105.21,39.99</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+    </Folder>
+  </Folder>
+</Document>
+</kml>

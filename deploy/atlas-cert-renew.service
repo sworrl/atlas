@@ -1,0 +1,5 @@
+[Unit]
+Description=Renew atlas TLS certificate (Cloudflare DNS-01)
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/atlas-cert-renew

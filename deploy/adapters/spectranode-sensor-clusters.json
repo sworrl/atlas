@@ -1,0 +1,7 @@
+{
+  "_comment": "OWNER OPT-IN ONLY. Anonymous counts of located fixed sensors (meters etc.) per 1 km cell, cells with fewer than 3 dropped; no IDs, models, readings. Disabled and private by default: the owner must flip enabled=true deliberately. Never pull /api/sensors raw.",
+  "layer": {"id": "spectranode.sensor-clusters", "name": "Fixed sensor clusters (anonymous)", "kind": "static", "visibility": "private", "style": {"color": "#718096"},
+            "source": "SpectraNode /api/sensors/locations (aggregated in atlas)"},
+  "adapter": {"id": "spectranode-sensor-clusters", "layer": "spectranode.sensor-clusters", "url": "http://spectranode.local:8090/api/sensors/locations",
+              "interval_s": 3600, "transform": "spectranode.sensor_clusters", "options": {"cell_m": "1000", "min_count": "3"}, "enabled": false, "replace": true}
+}

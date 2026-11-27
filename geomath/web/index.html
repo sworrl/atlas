@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas Science Globe</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
+</head>
+<body>
+<canvas id="globe"></canvas>
+
+<header id="top">
+  <strong>Science globe</strong>
+  <span id="hud"></span>
+  <label class="key">API key <input id="key" type="password" autocomplete="off" placeholder="atl_…"></label>
+</header>
+
+<aside id="panel">
+  <details open>
+    <summary>Time</summary>
+    <div class="row"><input id="time" type="datetime-local"> <button id="now">Now</button></div>
+    <div class="row">
+      <select id="speed" aria-label="speed">
+        <option value="0">paused</option><option value="1">real time</option><option value="60">1 min/s</option>
+        <option value="600">10 min/s</option><option value="3600">1 h/s</option><option value="86400">1 day/s</option>
+        <option value="-3600">−1 h/s</option>
+      </select>
+      <input id="scrub" type="range" min="-168" max="168" step="0.05" value="0" aria-label="scrub ±7 days">
+    </div>
+    <p class="small">Scrub ±7 days. Sun, Moon, stars and sidereal time come from the Go models <button class="q" data-explain="earth-orientation">?</button></p>
+  </details>
+
+  <details open>
+    <summary>Globe</summary>
+    <div class="row"><label>Imagery
+      <select id="layer">
+        <option value="usgs-imagery">USGS imagery (public domain)</option>
+        <option value="usgs-imagery-topo">USGS imagery + topo</option>
+        <option value="usgs-topo">USGS topo</option>
+        <option value="usgs-shaded-relief">USGS shaded relief</option>
+      </select></label></div>
+    <label><input id="naip" type="checkbox" checked> NAIP 0.6 m at zoom 17–18 (home region)</label>
+    <label><input id="terrain" type="checkbox" checked> Terrain (USGS 3DEP) <button class="q" data-explain="terrain">?</button></label>
+    <label><input id="bathy" type="checkbox"> Ocean depths</label>
+    <div class="row">Exaggeration <input id="exag" type="range" min="0" max="10" step="0.1" value="1"> <span id="exagv">1.0×</span></div>
+    <label><input id="atmo" type="checkbox" checked> Atmosphere (Rayleigh+Mie+ozone) <button class="q" data-explain="atmosphere">?</button></label>
+    <div class="row">Exposure <input id="exposure" type="range" min="0.05" max="3" step="0.05" value="1"> <label><input id="autoexp" type="checkbox" checked> auto</label></div>
+    <p class="small">Rayleigh β (680/550/440 nm): <span id="betaR">…</span></p>
+    <label><input id="bands" type="checkbox"> Twilight bands (civil / nautical / astronomical) <button class="q" data-explain="terminator">?</button></label>
+    <label><input id="stars" type="checkbox" checked> Stars & planets <span id="starcount" class="small"></span> <button class="q" data-explain="stars">?</button></label>
+    <label><input id="geoidview" type="checkbox"> Show the geoid surface ×<input id="geoidx" type="number" value="5000" min="100" max="20000" step="100"> <button class="q" data-explain="geoid">?</button></label>
+    <div class="row"><button id="home">Home</button><button id="space">Space</button><button id="north">North up</button></div>
+  </details>
+
+  <details open>
+    <summary>Tools</summary>
+    <div class="row tools">
+      <button data-tool="measure">Measure</button>
+      <button data-tool="los">Line of sight</button>
+      <button data-tool="viewshed">Coverage</button>
+      <button data-tool="horizon">Horizon</button>
+      <button data-tool="geoid">Heights</button>
+      <button id="clear">Clear</button>
+    </div>
+    <div class="grid">
+      <label>f MHz <input id="losf" type="number" value="146.94" step="any"></label>
+      <label>k <input id="losk" type="number" value="1.3333" step="0.01"></label>
+      <label>TX m AGL <input id="losh1" type="number" value="30"></label>
+      <label>RX m AGL <input id="losh2" type="number" value="2"></label>
+      <label>EIRP dBm <input id="loseirp" type="number" value="40"></label>
+      <label>Coverage km <input id="vsr" type="number" value="30" max="150"></label>
+      <label>Ant. m AGL <input id="vsh" type="number" value="10"></label>
+      <label>Target m AGL <input id="vst" type="number" value="2"></label>
+      <label>Cov. EIRP dBm <input id="vseirp" type="number" value="40"></label>
+      <label>Horizon k <input id="hzk" type="number" value="1.15" step="0.01"></label>
+    </div>
+    <p class="small"><button class="q" data-explain="fresnel">Fresnel</button> <button class="q" data-explain="diffraction">Diffraction</button> <button class="q" data-explain="itm">ITM</button> <button class="q" data-explain="radio-refraction">k-factor</button> <button class="q" data-explain="geodesic">Geodesics</button></p>
+    <div id="result"></div>
+  </details>
+
+  <details>
+    <summary>Satellites</summary>
+    <div class="row"><select id="satgroup">
+      <option value="stations">Space stations</option><option value="visual">Brightest</option><option value="amateur">Amateur radio</option>
+      <option value="weather">Weather</option><option value="gps-ops">GPS</option><option value="off">Off</option>
+    </select> <button class="q" data-explain="sgp4">?</button></div>
+    <p id="satinfo" class="small"></p>
+  </details>
+
+  <details open>
+    <summary>Sky now</summary>
+    <p id="readout" class="small">…</p>
+  </details>
+
+  <details>
+    <summary>How this works</summary>
+    <div id="explainlist"></div>
+  </details>
+</aside>
+
+<canvas id="profile" hidden></canvas>
+<div id="cursor"></div>
+<div id="status"></div>
+
+<section id="drawer" aria-label="How this works">
+  <button id="closepanel" aria-label="close">×</button>
+  <div id="drawerbody"></div>
+</section>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

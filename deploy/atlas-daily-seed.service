@@ -1,0 +1,6 @@
+[Unit]
+Description=Seed newest GIBS daily imagery into atlas
+After=atlasd.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/atlas-daily-seed

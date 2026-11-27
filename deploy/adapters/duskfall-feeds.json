@@ -1,0 +1,7 @@
+{
+  "_comment": "Duskfall feed events (quakes, fires, weather, outages, ADS-B mil, ...). APRS excluded by default. In hosted mode /api/feeds/ needs a Duskfall login: add an Authorization header via the admin API, never in this file.",
+  "layer": {"id": "duskfall.feeds", "name": "Duskfall events", "kind": "live", "ttl_s": 86400, "visibility": "lan", "style": {"color": "#b83280"},
+            "source": "Duskfall /api/feeds/", "attribution": "Duskfall (aggregated public feeds)"},
+  "adapter": {"id": "duskfall-feeds", "layer": "duskfall.feeds", "url": "https://duskfall.example.com/api/feeds/?hours=24&limit=2000&lat=39.8283&lon=-98.5795&radius_km=1000",
+              "interval_s": 300, "transform": "duskfall.feeds", "options": {"exclude": "aprs"}, "headers": {"Authorization": "Bearer <DUSKFALL_TOKEN>"}, "enabled": false, "replace": true}
+}

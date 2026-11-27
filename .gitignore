@@ -1,0 +1,28 @@
+# Binaries and build outputs
+atlasd
+atlas-edge
+atlas-bench
+atlas-coverage-tiles
+*.exe
+
+# Runtime databases and secrets
+*.db
+*.db-wal
+*.db-shm
+*.key
+*.pem
+*.crt
+cloudflare.env
+
+# Frontend vendored/generated assets
+web/fonts/
+web/sprites/
+web/styles/
+web/next/
+web/vendor/maplibre-gl/
+web/test/out/
+node_modules/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db

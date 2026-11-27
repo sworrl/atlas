@@ -1,0 +1,8 @@
+{
+  "_comment": "WAITING ON A TOKEN: needs a Home Assistant long-lived access token (HA profile -> Security). Set it with the admin API (PUT /api/poi/adapters/ha-rv with headers.Authorization), never in this file. Only the two listed entities are published; the transform refuses /api/states without an entities filter.",
+  "layer": {"id": "homeassistant.rv", "name": "RV position", "kind": "live", "ttl_s": 900, "visibility": "private", "style": {"color": "#c53030"},
+            "link_template": "http://homeassistant.local:8123/history?entity_id={id}", "source": "Home Assistant"},
+  "adapter": {"id": "ha-rv", "layer": "homeassistant.rv", "url": "http://homeassistant.local:8123/api/states",
+              "interval_s": 30, "transform": "homeassistant.states", "options": {"entities": "zone.home,device_tracker.rv_location"},
+              "headers": {"Authorization": "Bearer <HA_LONG_LIVED_TOKEN>"}, "enabled": false, "replace": true}
+}

@@ -1,0 +1,8 @@
+[Unit]
+Description=Weekly open POI refresh for atlas
+[Timer]
+OnCalendar=Sun *-*-* 04:30:00
+RandomizedDelaySec=1h
+Persistent=true
+[Install]
+WantedBy=timers.target

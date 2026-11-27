@@ -1,0 +1,8 @@
+{
+  "_comment": "FM broadcast stations (FCC) with reach verdicts. Public data. Ready to enable.",
+  "layer": {"id": "spectranode.fm", "name": "FM stations (reach)", "kind": "static", "visibility": "lan", "style": {"color": "#6b46c1"},
+            "link_template": "https://spectranode.example.com/#map",
+            "description": "FCC FM facilities with SpectraNode's terrain path verdict and heard stats.", "source": "SpectraNode /api/link/transmitters", "attribution": "FCC LMS; SpectraNode link math"},
+  "adapter": {"id": "spectranode-fm", "layer": "spectranode.fm", "url": "http://spectranode.local:8090/api/link/transmitters",
+              "interval_s": 3600, "transform": "spectranode.transmitters", "options": {"categories": "broadcast_fm"}, "enabled": true, "replace": true}
+}

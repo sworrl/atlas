@@ -1,0 +1,9 @@
+{
+  "_comment": "Live aircraft from SpectraNode's own ADS-B receiver. Public data. Ready to enable.",
+  "layer": {"id": "spectranode.aircraft", "name": "Aircraft (SpectraNode ADS-B)", "kind": "live", "ttl_s": 90, "visibility": "lan",
+            "style": {"color": "#2b6cb0"}, "icon": "airplane",
+            "link_template": "https://spectranode.example.com/#d/aircraft/{id}",
+            "description": "Aircraft heard by the station's 1090/978 MHz receiver.", "source": "SpectraNode /api/aircraft", "attribution": "SpectraNode (own receiver)"},
+  "adapter": {"id": "spectranode-aircraft", "layer": "spectranode.aircraft", "url": "http://spectranode.local:8090/api/aircraft",
+              "interval_s": 5, "transform": "spectranode.aircraft", "options": {"max_age_s": "60", "ttl_s": "90"}, "enabled": true, "replace": true}
+}

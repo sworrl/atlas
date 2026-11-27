@@ -1,0 +1,7 @@
+{
+  "_comment": "Predicted (per altitude) and measured (readsb 24 h) 1090 MHz coverage outlines. Derived geometry centred on the station; private by default for the same reason as the station layer.",
+  "layer": {"id": "spectranode.adsb-coverage", "name": "ADS-B coverage (predicted vs measured)", "kind": "static", "visibility": "private",
+            "style": {"color": "#0f766e"}, "source": "SpectraNode /api/link/coverage"},
+  "adapter": {"id": "spectranode-coverage", "layer": "spectranode.adsb-coverage", "url": "http://spectranode.local:8090/api/link/coverage",
+              "interval_s": 1800, "transform": "spectranode.coverage", "enabled": true, "replace": true}
+}

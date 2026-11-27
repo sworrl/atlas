@@ -1,0 +1,61 @@
+{
+ "_comment": "NWS active alerts (warnings/watches/advisories) with polygons, and SPC day-1 convective outlook. Public domain (NOAA). Alerts without polygons (zone-only) are skipped.",
+ "layers": [
+  {
+   "id": "noaa.alerts",
+   "name": "NWS warnings & watches",
+   "kind": "live",
+   "ttl_s": 900,
+   "visibility": "lan",
+   "style": {
+    "color": "#e53e3e"
+   },
+   "description": "Active NWS alerts that carry a polygon (US).",
+   "source": "api.weather.gov/alerts/active",
+   "attribution": "NOAA National Weather Service"
+  },
+  {
+   "id": "noaa.spc-day1",
+   "name": "SPC day-1 convective outlook",
+   "kind": "static",
+   "visibility": "lan",
+   "style": {
+    "color": "#dd6b20"
+   },
+   "link_template": "https://www.spc.noaa.gov/products/outlook/day1otlk.html",
+   "description": "Storm Prediction Center categorical outlook (TSTM/MRGL/SLGT/ENH/MDT/HIGH).",
+   "source": "spc.noaa.gov",
+   "attribution": "NOAA Storm Prediction Center"
+  }
+ ],
+ "adapters": [
+  {
+   "id": "noaa-alerts",
+   "layer": "noaa.alerts",
+   "url": "https://api.weather.gov/alerts/active?status=actual",
+   "interval_s": 120,
+   "transform": "geojson",
+   "headers": {
+    "Accept": "application/geo+json"
+   },
+   "enabled": true,
+   "replace": true,
+   "options": {
+    "name_field": "headline",
+    "url_field": "@id"
+   }
+  },
+  {
+   "id": "noaa-spc-day1",
+   "layer": "noaa.spc-day1",
+   "url": "https://www.spc.noaa.gov/products/outlook/day1otlk_cat.lyr.geojson",
+   "interval_s": 1800,
+   "transform": "geojson",
+   "enabled": true,
+   "replace": true,
+   "options": {
+    "name_field": "LABEL2"
+   }
+  }
+ ]
+}
