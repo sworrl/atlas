@@ -1,46 +1,134 @@
 # atlas
 
-A self-hosted "Google Earth at home": a map, terrain, imagery and POI server
-for a private LAN, plus a science layer (geodesy, sun/moon/stars, atmosphere,
-RF propagation) for teaching and analysis. It runs as one small Proxmox LXC.
-Every device and server on the LAN uses it over an encrypted, key-authenticated
-API. It keeps working offline once data is cached.
+Self-hosted LAN map, terrain, imagery, routing, collaborative worksheet, post-quantum account vault, and science server (`atlasd` + `geomath`). It runs inside a single Debian LXC container on Proxmox, serves over TLS 1.3 (HTTP/3 + WebTransport + HTTP/2), and keeps working offline once areas are cached or mirrored to an edge box.
 
-- **Viewer:** `https://atlas.example.com/` (MapLibre GL JS: globe, 3D terrain, themes, overlays, POIs, time slider, search)
-- **Science globe:** `/science/`, with an explainer panel for every model
-- **Admin:** `/admin.html` (keys, seed jobs, adapters, caches)
+![Atlas 3D Terrain and Basemap Viewer](docs/screenshots/01-overview-3d-terrain.png)
 
-Nothing is exposed to the internet: the name resolves to a private address, and
-the container firewall only admits private source ranges.
+- **Viewer:** `https://atlas.example.com/` (MapLibre GL JS: 3D terrain, globe projection, 41 configured map layers, 26 vector styles, time slider, routing, RF/horizon tools, shared worksheets, encrypted accounts)
+- **Science globe:** `/science/` (Three.js WebGL Earth with real-time Rayleigh/Mie/ozone atmosphere, civil/nautical/astronomical twilight terminator, BSC5 stars, live SGP4 satellites, and explainer panels)
+- **Admin:** `/admin.html` (API keys, seed jobs, pull adapters, storage/cache controls)
+
+Everything stays private to the LAN: the hostname resolves to a private address and `nftables` only admits RFC 1918, CGNAT/Tailscale, and loopback source ranges.
+
+## Screenshots
+
+### Multi-Route Planner & Corridor Explorer
+![Multi-Route Planner and Corridor Explorer](docs/screenshots/02-route-corridor-explorer.png)
+
+Computes up to five route alternatives (`fastest`, `scenic`, `no_highways`, `no_tolls`, `shortest`) via OSRM and Valhalla, overlays route geometry with turn-by-turn directions, filters low-clearance bridges, scans corridors for hazards/camping/fuel/water/weather, and drives or flies routes in 3D.
+
+### Terrain Elevation & 3D Fresnel RF Path Profile
+![Terrain Elevation and 3D Fresnel RF Path Profile](docs/screenshots/03-terrain-rf-analysis.png)
+
+Samples the 3DEP elevation grid to render true-curvature Earth bulge, first Fresnel zone clearance (with 60% line), Deygout/Bullington/ITM diffraction loss, and depth-tested 3D Fresnel corridors directly over mountainous terrain.
+
+### Desktop-Windowed Shared LAN Worksheets
+![Desktop-Windowed Shared LAN Worksheets](docs/screenshots/04-desktop-worksheets.png)
+
+Real-time SSE collaborative worksheets support Aero Snap edge docking (`Left`, `Right`, `Bottom`, `Float`, maximize), 8-edge resizing, minimized bottom taskbar with `Cascade`, pop-out checklists/commute/compare/excluded windows, and OSRM commute matrix routing against external seed files.
+
+### Post-Quantum User Accounts & Encrypted Vault
+![Post-Quantum User Accounts and Encrypted Vault](docs/screenshots/05-pq-account-vault.png)
+
+Unregistered guests run 100% locally in browser IndexedDB without sign-in prompts, while registered accounts get isolated `ML-KEM-1024` keypairs, Argon2id credentials, and automatic `AES-256-GCM` server vault synchronization.
+
+### 3D Science Globe & Atmospheric Scattering
+![3D Science Globe and Atmospheric Scattering](docs/screenshots/06-science-globe.png)
+
+Standalone WebGL globe backed by `/api/sci/*` (`geomath`) showing USGS imagery over 3DEP terrain, atmospheric scattering, twilight bands, 8,404 BSC5 stars, geoid undulation, and SGP4 satellite tracks.
+
+## Capabilities
+
+- **Viewer, Basemaps & Time Layers:** 41 configured catalog entries across imagery (USGS NAIP 0.3 to 0.6 m, Esri World Imagery/Clarity, NASA GIBS daily), terrain (3DEP Terrarium + hillshade + global), aviation charts (56-day FAA VFR/IFR cycle tracking), weather (GOES-East bands every 10 min, NEXRAD composite every 5 min), FEMA flood zones, USFS trails/roads, OpenSeaMap, and Protomaps OSM/3DEP contour vector tiles. Includes 6 keyboard presets (`1` Weather now, `2` Flood, `Shift+3` Aviation, `4` Radio, `5` Backcountry, `6` Dark skies), swipe compare (`C`), MGRS/lat-lon coordinate grids (`G`), offline pack downloads, and PNG/print export.
+- **Routing, Drive-Time Bubbles & 3D Simulation:** OSRM and Valhalla routing with selectable profiles, multi-stop `via` points, 24x7 OSRM driving-distance and drive-time reach contour rings (`D`), corridor scans with RV/truck vehicle height filters, multi-day leg splits, route weather forecasts, and interactive 3D chase-cam / orbital fly-over simulation.
+- **Terrain, Sightlines, RF & 3D Property Plans:** Point elevation profiles (`E`), 360-degree skyline horizon panoramas with GNIS peaks and solar/lunar arcs (`H`), Look-Towards terrain sightline tool (`W`), single/mosaic RF viewsheds (`V`), RF path profiles (`Shift+R`) with variable k-factor refraction, live SGP4 satellite pass prediction masked by real terrain (`Shift+S`), and interactive 3D parcel / structure planning.
+- **Desktop-Windowed Shared LAN Worksheets (`Shift+W`):** Open any worksheet via `/w/{id}` or configured shortcuts in `atlas.json` (no private coordinates committed to git). Supports draggable windows, edge docking, floating pop-outs (`Call Checklist`, `Commute Ranking`, `Side-by-Side Compare`, `Excluded List`, `Live Activity`), optimistic revision concurrency over Server-Sent Events, Markdown/JSON export, and clickable anchor commute routing.
+- **Post-Quantum Accounts & Server Vault Sync:**
+
+| Mode | Storage Location | Cryptography & Auth |
+|---|---|---|
+| Guest (Unregistered) | Browser IndexedDB + `localStorage` only (`GET/PUT /api/account/vault` returns `401`) | `AES-256-GCM` local vault, optional client passphrase via `PBKDF2-SHA512` (310,000 iterations) |
+| Registered Account | Encrypted per-save copy in SQLite `user_vaults` + browser cache | `Argon2id` (64 MiB, t=3, p=4), 256-bit `SHA3-256` hashed opaque cookie (`atlas_session`, `HttpOnly; SameSite=Strict`), per-user `ML-KEM-1024` (NIST FIPS 203) + `HKDF-SHA3-256` + `AES-256-GCM`, `TLS 1.3 X25519MLKEM768` on HTTP/3 |
+
+Account features include 8 single-use `SHA3-256` recovery codes (vault survives password reset), active device session listing and revocation, in-place `ML-KEM-1024` key rotation (`POST /api/account/rotate-kem`), first-user `admin` role promotion, per-IP auth write rate limiting, `"allow_registration": false` lockdown toggle, and `"pq_master_key_path"` master key override (`0600`).
+
+## Codebase Breakdown
+
+Measured across tracked source files in the repository (excluding `web/vendor/` third-party bundles and binary assets):
+
+| Language / Type | Files | Lines | Scope |
+|---|---|---|---|
+| Go (`.go`) | 78 | 27,370 | `cmd/` binaries, `internal/` server/storage/crypto/worksheets, `geomath/` library |
+| JavaScript ES Modules (`.js`) | 82 | 26,239 | `web/` viewer, map engine, routing, RF tools, worksheets UI, account sync, `/science/` UI |
+| Documentation (`.md`) | 9 | 1,467 | `README.md`, `CREDITS.md`, `docs/*.md`, `deploy/adapters/README.md` |
+| CDP Browser Tests (`.mjs`) | 2 | 1,284 | Headless Chromium integration suite (`web/test/cdp.mjs`, `web/test/run.mjs`) |
+| Stylesheets (`.css`) | 2 | 894 | Viewer styles (`web/app.css`) and science globe (`geomath/web/style.css`) |
+| Python (`.py`) | 5 | 869 | Terrain/coverage tile pipeline, layer table generator, adapter applier |
+| HTML & Shell (`.html`, `.sh`) | 13 | 596 | App shell, admin console, science globe, build/sync scripts |
+
+- **Binaries (`cmd/`):** `atlasd` (main server + CLI key/coverage subcommands), `atlas-edge` (local consumer LAN mirror), `atlas-bench` (delivery transport benchmark), `geomath/cmd/scidemo` (standalone science server).
+- **Backend Packages (`internal/`):** `auth` (keys + WebAuthn IP grants), `edge`, `gaz` (GNIS FTS5), `poi` (GeoJSON store, MVT builder, SSE, transforms), `route` (OSRM + Valhalla proxy, reach fields, commute matrices), `seed`, `server`, `store` (RAM/SSD/MBTiles/PMTiles), `stream` (WebTransport/HTTP3 frame multiplexer), `tiles`, `users` (PQ auth + `ML-KEM-1024` vault), `worksheets` (seed loader, revisions, SSE stream).
 
 ## Architecture
 
 ```
  clients (browsers, SpectraNode, tar1090, Pi nodes, atlas-edge mirrors)
-        │  HTTPS (TLS 1.3, HTTP/2; HTTP/3 + WebTransport where enabled)
+        │  HTTPS (TLS 1.3, HTTP/2; HTTP/3 X25519MLKEM768 + WebTransport)
  ┌──────▼──────┐
- │   Caddy     │  LAN-only bind, Let's Encrypt cert (DNS-01), access log with keys redacted
+ │   Caddy     │  LAN-only bind, Let's Encrypt cert (DNS-01), access log redacted
  └──────┬──────┘
- ┌──────▼──────────────────────────────────────────────────────────────┐
- │ atlasd (Go)                                                          │
- │  auth: per-client API keys (SHA-256 hashed), scopes, rate limits     │
- │  tiles:  RAM LRU → SSD hot cache (LRU) → bulk archives → upstream    │
- │          negative index · neighbour prefetch · ETag/304 · overzoom   │
- │  vector: PMTiles (OSM / Protomaps, contours)                          │
- │  seed:   bbox / radius / route-corridor jobs, resumable, polite      │
- │  POI:    project layers, GeoJSON CRUD, MVT on the fly, SSE, adapters │
- │  gaz:    GNIS gazetteer (FTS5)                                        │
- │  sci:    geomath HTTP API (geodesy, astro, atmosphere, RF, orbits)   │
- └──────┬───────────────────────────┬──────────────────────────────────┘
-   SSD (ssd512gb, 80 GB volume)   HDD (spin20tb bind mount)
-   hot.db LRU cache               raster/*.mbtiles, pmtiles/*.pmtiles, src/, gaz.db
+ ┌──────▼───────────────────────────────────────────────────────────────────┐
+ │ atlasd (Go)                                                              │
+ │  auth:       per-client SHA-256 keys, scopes, trusted_lan, passkey bind  │
+ │  users:      Argon2id auth, SHA3-256 sessions, ML-KEM-1024 server vaults │
+ │  tiles:      RAM LRU -> SSD hot cache (LRU) -> bulk archives -> upstream │
+ │              negative index, neighbor prefetch, ETag/304, overzoom       │
+ │  vector:     PMTiles (OSM / Protomaps, 3DEP contours)                    │
+ │  route:      OSRM + Valhalla routing, 24x7 reach fields, commute matrix  │
+ │  worksheets: collaborative JSON documents, external seeds, SSE deltas    │
+ │  seed:       bbox / radius / route-corridor jobs, resumable, polite      │
+ │  POI:        project layers, GeoJSON CRUD, on-the-fly MVT, SSE, adapters │
+ │  gaz:        GNIS gazetteer (SQLite FTS5)                                │
+ │  sci:        geomath HTTP API (geodesy, astro, atmosphere, RF, orbits)   │
+ └──────┬──────────────────────────────┬────────────────────────────────────┘
+   SSD (hot LRU volume, e.g. 80 GB)   HDD bulk bind mount
+   hot.db LRU cache                   raster/*.mbtiles, pmtiles/*.pmtiles,
+                                      gaz.db, atlas.db, mode-0600 PQ key
 ```
 
-- **Storage tiers:** reads hit RAM first (`ram_cache_gb`), then the SSD hot cache (`hot_cap_gb`, LRU eviction), then the bulk archives on the HDD, and finally the upstream source for proxied layers. An upstream fetch is written through to bulk according to the layer's cache policy and promoted to SSD and RAM.
-- **Archives:** raster archives are MBTiles (SQLite) files, one per layer, so ordinary MBTiles tools can read them. Vector data is PMTiles.
-- **Re-derivable data:** everything under `/srv/atlas` is derived from public sources. The Proxmox mount points are flagged `backup=0`.
+- **Storage tiers:** Reads check RAM (`ram_cache_gb`), then the SSD hot cache (`hot_cap_gb`, LRU eviction), then bulk archives on HDD, then upstream sources for proxied layers. Upstream fetches write through to bulk per layer cache policy and promote to SSD and RAM.
+- **Archives & state:** Raster archives are standard SQLite MBTiles (`one file per layer`); vector sets are PMTiles. All map tile data under `/srv/atlas` is re-derivable from public upstream datasets (`backup=0`). User accounts, API keys, POI layers, and runtime worksheet edits persist in `atlas.db`.
 
-## Data layers and licences
+## Science Layer (`geomath`)
+
+`geomath/` is a standalone zero-dependency Go module (`github.com/sworrl/atlas/geomath`) mounted at `/api/sci/`. Every model serves equations, primary sources, stated limits, and measured accuracy via `GET /api/sci/explain/{id}` (`go test -v ./...` in `geomath/` validates all 8 subpackages).
+
+| Package | Model | Validated Against | Max Error Measured |
+|---|---|---|---|
+| `wgs84` | WGS84 ellipsoid, geodetic <-> ECEF, ENU | 100,000-point round trip (-10 to 20,000 km) | 1.98x10^-8 m |
+| `geodesic` | Karney inverse/direct geodesics, polygon area, rhumb comparison | GeodTest-short (10,000 lines) | 7.45x10^-9 m; 2.94x10^-5" azimuth |
+| `geoid` | EGM2008 2.5' and EGM96 5' grids | GeographicLib `GeoidEval` (9 points) | 0.0128 m (EGM2008); 0.0009 m (EGM96) |
+| `astro` | NREL SPA sun, Moon, VSOP87 planets, BSC5 stars, IAU 2006/1980, eclipses | SPA vector, Meeus 47.a/48.a/33.a/23.a, SOFA | 2x10^-6 deg (sun zenith); <=0.4" planets |
+| `atmo` | US Standard Atmosphere 1976, Bennett/Saemundsson refraction, ITU-R P.453 | 1976 table (0 to 80 km), Meeus 16.a, Bucholtz 1995 | 0.000457 K temp; 0.10% Rayleigh beta |
+| `rf` | Fresnel zones, P.526 knife-edge, Deygout, Bullington, ITM, viewshed, horizon | NTIA ITM 5 regression cases & hand checks | 0.002 dB (hand); exact match on ITM suite |
+| `orbit` | SGP4 propagator and terrain-masked pass prediction | Vallado verification set (31 sats, 559 epochs) | 1.17x10^-7 km position |
+
+See [docs/science.md](docs/science.md) for known limits and go-satellite bug fixes.
+
+## Delivery Tier & Benchmarks
+
+Tile delivery paths and benchmark numbers on a 1,000-tile sweep (~27 MB of OSM z14 vector + 3DEP z13 Terrain-RGB), measured on a co-located consumer VM (0.11 ms RTT) and LAN browser clients in [docs/delivery.md](docs/delivery.md):
+
+| Transport | Cold p50 / p95 (ms) | Cold Throughput | Warm p50 / p95 (ms) | Warm Throughput | Notes |
+|---|---|---|---|---|---|
+| `atlas-edge` (local mirror) | 0.87 / 1,234 | 93 tiles/s (first sync) | 0.7 to 0.9 / 3.8 to 5.1 | **7,541 to 10,531 tiles/s** | Regional PMTiles extract + SQLite LRU + RAM tier |
+| Batch over HTTP/2 (`POST /api/tiles/batch`) | -- | 944 tiles/s | -- | **6,138 tiles/s** | 32 parallel server workers, ETag revalidation |
+| WebTransport Stream (`:4433/wt`) | -- | 932 tiles/s | -- | **4,431 tiles/s** (6,265 quiet) | Bidirectional QUIC frame mux, 24 workers/session |
+| HTTP/3 direct (`atlasd` `:4433`) | 2.2 / 117 | 582 tiles/s | 2.2 / 5.4 | 3,982 tiles/s (4,439 quiet) | Bypasses Caddy reverse-proxy hop |
+| HTTP/3 via Caddy (`:443`) | 9.8 / 309 | 288 tiles/s | 4.2 / 16 | 2,247 tiles/s | Standard HTTPS/3 Alt-Svc path |
+| Browser pan sweep (24x 300px steps) | -- | -- | **576 to 656 ms/step** | -- | `atlas://` WebTransport + 450 ms prediction vs 1,142 to 1,180 ms/step H3 |
+
+## Data Layers and Licenses
 
 Generated from `deploy/atlas.json` by `scripts/gen-layer-table.py`. "Cache policy"
 is what atlas does with the tiles. For the Esri layers this is a
@@ -93,148 +181,104 @@ Change `cache` / `seedable` per layer in the config to suit your own situation.
 | `contours` Contours (3DEP) (vector) | vector | per archive | Public domain (USGS) | built locally | USGS 3DEP |
 <!-- LAYERS:END -->
 
-POI layers and their sources are in [docs/poi.md](docs/poi.md) and [docs/poi-sources.md](docs/poi-sources.md).
-Full attribution for data and vendored code is in [CREDITS.md](CREDITS.md).
+POI layers and transforms are documented in [docs/poi.md](docs/poi.md) and [docs/poi-sources.md](docs/poi-sources.md). Full attribution lives in [CREDITS.md](CREDITS.md).
 
-## API
+## API & Access Model
 
-All endpoints except `/api/health`, the static viewer files, fonts and sprites require a key.
+Full request/response contracts are documented in [docs/api.md](docs/api.md).
 
-| Endpoint | Purpose |
+| Endpoint Group | Purpose |
 |---|---|
-| `GET /tiles/{layer}/{z}/{x}/{y}.{ext}[?t=frame][&v=version]` | Raster tile (XYZ). `?t=` selects a frame on time layers. With `?v=` the response is `immutable`. |
-| `GET /tiles/{layer}.json` | TileJSON |
-| `GET /api/frames/{layer}?n=` | Recent frame times for radar, GOES and GIBS daily layers |
-| `GET /terrain/{z}/{x}/{y}.png`, `/terrain.json` | Terrarium elevation: `elev_m = R*256 + G + B/256 - 32768` |
-| `GET /v/{set}/{z}/{x}/{y}.pbf`, `/v/{set}.json` | Vector tiles from PMTiles (`osm`, `contours`) |
-| `GET /styles/{theme}.json` | MapLibre styles (see `/api/layers` → `themes`) |
-| `GET /api/layers` | Catalogue: layers, licences, attribution, cache policy, freshness, archive sizes |
-| `GET /api/elevation?lat=&lon=` | Point elevation (bilinear from the terrain tiles) |
-| `GET /api/search?q=&lat=&lon=` | GNIS gazetteer plus POI search |
-| `POST /api/seed`, `GET /api/seed[/{id}]`, `DELETE /api/seed/{id}`, `POST /api/seed/estimate` | Pre-seed an area: `bbox`, `center`+`radius_km`, or `polyline`+`buffer_m`, with zoom range, `frames`, `max_tiles` |
-| `/api/poi/...`, `/poi/tiles/{layer}/{z}/{x}/{y}.pbf` | Overlay layers per project (see [docs/poi.md](docs/poi.md)) |
-| `GET /api/sci/...` | Science API (see [docs/science.md](docs/science.md)) |
-| `POST /api/tiles/batch`, `/api/sync/...` | Delivery tier: batched tiles and edge mirror sync (see [docs/delivery.md](docs/delivery.md)) |
-| `GET /api/health`, `GET /metrics` (admin) | Health and Prometheus metrics |
+| `GET /tiles/{layer}/{z}/{x}/{y}.{ext}`, `/tiles/{layer}.json`, `/api/frames/{layer}` | Raster XYZ tiles (`?t=` time frames, `?v=` immutable ETag caching) and TileJSON |
+| `GET /terrain/{z}/{x}/{y}.png`, `/terrain.json`, `GET /api/elevation` | Terrarium DEM tiles (`elev_m = R*256 + G + B/256 - 32768`) and bilinear elevation query |
+| `GET /v/{set}/{z}/{x}/{y}.pbf`, `/styles/{theme}.json`, `/api/layers` | Vector PMTiles (`osm`, `contours`), 26 MapLibre themes, layer catalog with archive sizes |
+| `GET /api/search`, `/api/reverse`, `/api/peaks`, `/api/airports/nearby`, `/api/forecast` | Offline GNIS gazetteer + POI search, reverse lookup, summit/airport lookup, weather |
+| `GET/POST /api/route`, `/api/route/field`, `/api/route/matrix` | Multi-option road routing, 24x7 reach contour fields, OSRM/Valhalla commute matrices |
+| `GET/POST/PUT/PATCH/DELETE /api/worksheets/...`, `/api/worksheets/{id}/stream` | Shared LAN worksheets, entry/anchor patches, restricted items, reset, and SSE deltas |
+| `GET/POST/DELETE /api/account/...` (`/me`, `/register`, `/login`, `/recover`, `/rotate-kem`, `/vault`) | Post-quantum user accounts, session management, key rotation, and `ML-KEM-1024` vault sync |
+| `POST /api/seed`, `/api/seed/estimate`, `GET/DELETE /api/seed[/{id}]` | Pre-seeding by `bbox`, `center`+`radius_km`, or `polyline`+`buffer_m` |
+| `/api/poi/...`, `/poi/tiles/{layer}/{z}/{x}/{y}.pbf` | Project overlay CRUD, corridor POI search, on-the-fly MVT tiles, SSE live stream, adapters |
+| `GET /api/sci/...` | Geodesy, astronomy, atmosphere, RF propagation, SGP4 orbits, and explainers |
+| `POST /api/tiles/batch`, `/api/sync/{manifest,changes,file}`, `/api/health`, `/metrics` | Framed tile batching, edge mirror sync (`Range`), health status, and Prometheus metrics |
 
-### Access model
+### Access Model & Keys
 
-- **Viewer and reading are open to the LAN.** A client whose address is in `trusted_lan` uses the viewer, tiles (raster, vector, terrain), styles, TileJSON, glyphs and sprites without a key. The same goes for LAN-visible POI layers, search, the science endpoints, viewshed/coverage compute, the HTTP/3 + WebTransport stream and batch tiles.
-  - `trusted_lan` defaults to RFC1918, 100.64/10 (CGNAT/Tailscale), loopback, `fc00::/7`, link-local, and the LAN's IPv6 /64.
-  - Anonymous clients are rate-limited per IP: `anon_rps` (400/s) for reads and `anon_compute_rps` (1/s) for viewsheds, path profiles, horizons and pass predictions.
-- **Backend use needs a key, even from the LAN:** `/api/admin/*`, `/metrics`, key management, seed submit/cancel, POI writes and adapters, and private POI layers. Server-to-server clients keep using keys with their own scopes and rate limits.
-- **Trust comes from the real client address.** Caddy terminates TLS and sets `X-Real-IP` and `X-Forwarded-For`. atlasd believes those headers only when the TCP peer is Caddy on loopback, and Caddy itself ignores client-supplied forwarding headers. On atlasd's own HTTP/3 listener the UDP peer address is used. `internal/auth/auth_test.go` covers forged headers.
-- **Nothing is exposed to the internet:** Caddy binds only the LAN address, and nftables admits only private sources.
-- **Monitoring:** `/api/admin/stats` → `access` reports anonymous and keyed requests separately, plus the busiest anonymous IPs.
-- **Turning it off:** set `lan_open_read: false` to require keys everywhere.
-
-### Keys
-
-Send the key as the `X-Atlas-Key` header, as `Authorization: Bearer …`, or as
-`?key=` for map libraries that can't set headers. The viewer stores it in a
-same-site cookie.
+- **Trusted LAN read access:** Clients inside `trusted_lan` (defaults to RFC 1918, `100.64.0.0/10`, loopback, `fc00::/7`, link-local) can view maps, tiles, search, science endpoints, WebTransport streams, and shared LAN worksheets without an API key, rate-limited per IP (`anon_rps` 400/s reads, `anon_compute_rps` 1/s heavy compute). Set `lan_open_read: false` in `atlas.json` to disable anonymous reads.
+- **Scoped backend keys:** `/api/admin/*`, `/metrics`, key management, seed submit/cancel, POI writes, adapters, and private POI layers always require a key passed via `X-Atlas-Key`, `Authorization: Bearer atk_...`, `?key=`, or `atlas_key` cookie (stored SHA-256 hashed on the server). Proxies send `X-Atlas-Base` so Atlas rewrites URLs without echoing keys.
+- **Account sessions:** `/api/account/vault` is strictly isolated from guest/LAN access and returns `401` unless authenticated via an active `atlas_session` cookie (`HttpOnly; SameSite=Strict`) or `Bearer atpq_...` token.
 
 | Scope | Allows |
 |---|---|
-| `tiles:read` | Tiles, styles, catalogue, search, science |
-| `seed` | Seed jobs |
-| `poi:read` | LAN-visible POI layers |
+| `tiles:read` | Tiles, styles, catalog, search, routing, science |
+| `seed` | Seed job creation, estimation, and cancellation |
+| `poi:read` | LAN-visible POI layers and SSE stream |
 | `poi:read:<project>` | That project's private POI layers |
-| `poi:write:<project>` | Create and update that project's POI layers and adapters |
-| `admin` | Everything, including key management |
+| `poi:write:<project>` | Create and update that project's POI layers and pull adapters |
+| `admin` | Full administration, key management, hot purge, and metrics |
 
-You can issue keys on the admin page or on the server:
+Issue keys from `/admin.html` or directly on the server:
 
 ```sh
 runuser -u atlas -- atlasd keys create -name my-laptop -scopes "tiles:read poi:read"
 ```
 
-Keys are shown once and stored only as SHA-256 hashes. Each key has its own rate
-limit. Proxies such as SpectraNode's console send `X-Atlas-Base`. atlas then
-roots generated URLs at the proxy and never echoes the key, so the key stays on
-the server.
+## Multi-Project Integration & External Adapters
 
-## Science / geomath
+Sample layer and pull-adapter configurations live in `deploy/adapters/` (`deploy/adapters/README.md`) with zero secrets or private coordinates committed:
 
-`geomath/` is a separate Go module with no third-party dependencies, so other
-projects (SpectraNode) can import it. It covers:
+- **SpectraNode (`spectranode-*.json`):** Pulls ADS-B aircraft, NWR/FM transmitters, SGP4 satellite tracks, terrain-computed coverage outlines, station markers, and anonymous opt-in sensor clusters.
+- **Gattrose-NG / BeaconFix:** Push live wardriving fixes and RF emitter records into Atlas via `POST /api/poi/layers/{layer}/features` using a scoped `poi:write:<project>` key.
+- **Home Assistant (`homeassistant-rv.json`):** Pulls `device_tracker` and `zone` entities via `homeassistant.states`.
+- **WanderMage (`wandermage.json`) & Duskfall (`duskfall-feeds.json`):** Defines trip/campground/feed overlays (`wandermage.trips`, `wandermage.campgrounds`, `duskfall.feeds`) synced by push scripts or pull intervals.
+- **Runtime Worksheet Seeds:** Place non-public JSON seeds in the path set by `worksheet_seeds_dir` (for example `/etc/atlas/worksheets`) and bind short URLs in `worksheet_shortcuts` inside `/etc/atlas/atlas.json`.
 
-- WGS84 ellipsoid, and GeographicLib-accurate geodesics with rhumb and spherical comparisons
-- EGM2008 and EGM96 geoid models
-- NREL SPA sun position, Moon, planets and stars (BSC5)
-- Earth orientation and twilight
-- US Standard Atmosphere 1976, refraction, and ITU-R P.453 k-factor
-- RF path loss: Fresnel zones, knife-edge, Deygout, Bullington and ITM, plus viewsheds
-- SGP4 satellite passes masked by real terrain
+## Adding a Region or Layer
 
-Every model publishes an explainer containing its equations, sources, stated
-accuracy and the error measured by the tests. See [docs/science.md](docs/science.md).
-
-## Delivery tier and edge mirrors
-
-The delivery tier covers HTTP/3, WebTransport tile streaming, the batch
-endpoint, the `atlas://` MapLibre protocol, and the `atlas-edge` read-only mirror
-for consumer servers. It is documented, with benchmarks, in [docs/delivery.md](docs/delivery.md).
-
-## Adding a region or a layer
-
-- **Imagery or tiles for an area:**
+- **Imagery or topo tiles for an area:**
 
   ```sh
   curl -H "X-Atlas-Key: $KEY" -d '{"name":"my-trip","layers":["naip"],"minzoom":12,"maxzoom":17,"center":[-105.2705,40.0150],"radius_km":50}' \
     https://atlas.example.com/api/seed
   ```
 
-  Check the size first with `POST /api/seed/estimate`. Keep NAIP (z≤18) and USGS (z≤16) in separate jobs, or let the per-layer clamp handle it.
+  Estimate first with `POST /api/seed/estimate`. Keep `naip` (max z18) and USGS cached layers (max z16) in separate jobs so layer clamping does not cap NAIP zooms.
 
 - **3DEP terrain for a new region:**
-  1. Download the USGS 1/3″ or 1″ GeoTIFFs into `/srv/atlas/bulk/src/dem/`. Use `aria2c -c` with the URLs from `prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/{13,1}/TIFF/current/…`.
-  2. Build a VRT and run `scripts/terrain_build.py --vrt … --bbox W S E N --zooms 13-14`, which produces terrarium and hillshade tiles.
+  1. Download USGS 1/3" or 1" GeoTIFFs into `/srv/atlas/bulk/src/dem/`.
+  2. Build a VRT and run `scripts/terrain_build.py --vrt ... --bbox W S E N --zooms 13-14` for Terrarium and hillshade tiles.
   3. Run `scripts/contours_build.sh DEM.tif OUT.pmtiles`.
-  4. Purge the cache through the admin page (prefix `terrain/`).
-- **OSM vector for another country:** `pmtiles extract https://build.protomaps.com/<date>.pmtiles out.pmtiles --region=region.geojson`, then add a `vectors` entry.
-- **Computed radio coverage for a set of transmitters**, from a GeoJSON of points with `freq_mhz`, `erp_kw` and optional `agl_m`:
-  1. `runuser -u atlas -- atlasd coverage -in tx.geojson -out /srv/atlas/bulk/work/cov-x -radius 70` runs a terrain-aware viewshed per transmitter on 3DEP.
-  2. `runuser -u atlas -- atlas-coverage-tiles /srv/atlas/bulk/work/cov-x <layer-id>` writes the strongest-signal mosaic as tiles.
-  3. Add a `store` layer with that id to the config.
-- **New upstream layer:** add an entry to `deploy/atlas.json` with these fields:
-  - `kind`: `proxy`, `arcgis` (with `export` for MapServer overlays), `store` or `alias`
-  - `time`, for time-dimensioned sources
-  - `cache` / `ttl_s` / `cycle_days` / `seedable`, the cache policy
-  - attribution and licence
-
-  Then run `scripts/gen-layer-table.py` and `make deploy`.
+  4. Purge cached tiles from `/admin.html` (prefix `terrain/`).
+- **OSM vector extract:** `pmtiles extract https://build.protomaps.com/<date>.pmtiles out.pmtiles --region=region.geojson`, then add an entry under `vectors` in `atlas.json`.
+- **Computed radio coverage mosaic:**
+  1. `runuser -u atlas -- atlasd coverage -in tx.geojson -out /srv/atlas/bulk/work/cov-x -radius 70`
+  2. `runuser -u atlas -- atlas-coverage-tiles /srv/atlas/bulk/work/cov-x <layer-id>`
+  3. Register the `<layer-id>` as a `store` layer in config.
+- **New upstream layer:** Add the layer entry in `deploy/atlas.json` (`kind`, `cache`, `seedable`, attribution, license), run `scripts/gen-layer-table.py`, and run `make deploy`.
 
 ## Running on Proxmox
 
-The reference deployment runs in an unprivileged Debian 13 LXC container on Proxmox.
+The reference setup runs in an unprivileged Debian 13 LXC container on Proxmox:
 
-- **Root disk:** 16 GB on local-lvm.
-- **Mount points:** `mp0` is the bind mount `/mnt/spin20tb/atlas` → `/srv/atlas/bulk` and `mp1` is `ssd512gb:80` → `/srv/atlas/hot`. Both have `backup=0`.
-- **Resources:** 4 cores at low `cpuunits` and 8 GB RAM.
-- **Services:** `atlasd` (systemd, sandboxed, runs as user `atlas`), Caddy, nftables and a weekly cert-renewal timer.
+- **Root disk:** 16 GB on `local-lvm`
+- **Mount points (`backup=0`):** `mp0` HDD bind mount to `/srv/atlas/bulk` and `mp1` SSD volume (e.g. 80 GB) to `/srv/atlas/hot`
+- **Resources:** 4 CPU cores, 8 GB RAM
+- **Services:** `atlasd` (systemd unit running as `atlas`), Caddy (LAN TLS termination), `nftables`, and weekly cert renewal timer
 
 ```sh
-make deploy        # rsync to the CT, build there, install binaries, web, styles, units, Caddy, firewall
-make test          # go test (atlas + geomath) on the CT
+make deploy        # rsync repo, build binaries on target, install web/styles/units/Caddy/firewall
+make test          # run Go tests (atlas + geomath) on target
 ```
 
-**TLS:** the Let's Encrypt certificate was issued once over Cloudflare DNS-01. For
-automatic renewal, put your DNS-01 token and optional `ATLAS_DOMAIN` / `ACME_EMAIL` overrides in
-`/etc/atlas/cloudflare.env` as `CLOUDFLARE_DNS_API_TOKEN=…`. Until then the timer
-only logs the days remaining.
+**TLS:** Let's Encrypt certs issue over Cloudflare DNS-01. Configure `CLOUDFLARE_DNS_API_TOKEN=...` plus optional `ATLAS_DOMAIN` / `ACME_EMAIL` in `/etc/atlas/cloudflare.env` for automated renewal.
 
-## Licence
+## Documentation & License
 
-GPL-3.0-or-later. See [LICENSE](LICENSE). Data sources keep their own licences; see the table above and [CREDITS.md](CREDITS.md).
+- [docs/api.md](docs/api.md) - HTTP endpoints, authentication, POI, seeding, worksheets, and `/api/account/*` contracts
+- [docs/delivery.md](docs/delivery.md) - `atlas-edge`, WebTransport stream protocol, batch endpoints, and throughput benchmarks
+- [docs/science.md](docs/science.md) - `geomath` physical models, accuracy validation, and known limits
+- [docs/poi.md](docs/poi.md) & [docs/poi-sources.md](docs/poi-sources.md) - Overlay layers, pull transforms, and external sources
+- [docs/viewer-spec.md](docs/viewer-spec.md) - Viewer state and interaction specification
+- [deploy/adapters/README.md](deploy/adapters/README.md) - Integration adapter walkthrough
+- [CREDITS.md](CREDITS.md) - Upstream dataset and library attributions
 
-## Shared LAN Worksheets & Multi-Project Integration
-
-- **Runtime worksheet seeds:** Place seed JSON files in the directory configured by `worksheet_seeds_dir` (outside the repo, e.g. `/etc/atlas/worksheets`) and map short URLs in `worksheet_shortcuts` inside `/etc/atlas/atlas.json` without committing private datasets.
-- **External project adapters:** Sample adapter definitions live in `deploy/adapters/` (SpectraNode, Home Assistant, Duskfall, WanderMage) alongside `deploy/adapters/README.md` for Gattrose-NG and BeaconFix push layers.
-
-## User Accounts & Post-Quantum Server Vault
-
-- **Unregistered guests:** Stay 100% local in browser storage (AES-256-GCM IndexedDB vault with optional client passphrase via PBKDF2-SHA512). Zero user data is stored on the server.
-- **Registered users:** Open the Account panel to register with Argon2id (64 MiB, t=3, p=4), 8 single-use SHA3-256 recovery codes, and an isolated NIST FIPS 203 `ML-KEM-1024` keypair. When signed in, places, property parcels, bookmarks, history, and settings automatically sync to the server encrypted under `ML-KEM-1024 + HKDF-SHA3-256 + AES-256-GCM`, alongside TLS 1.3 `X25519MLKEM768` transport on HTTP/3.
-- **Configuration:** Set `"allow_registration": false` in `atlas.json` to close public signups on a deployment, or override `"pq_master_key_path"` (defaults to `<state_db dir>/pq_vault.key`, mode `0600`).
+**License:** `GPL-3.0-or-later`. See [LICENSE](LICENSE). Map and science data sources retain their respective licenses listed above and in [CREDITS.md](CREDITS.md).
