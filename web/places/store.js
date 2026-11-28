@@ -10,9 +10,10 @@
 //   and 1-click encrypted `.atlasvault` export/import/share bundles for moving data
 //   between computers or sharing property maps with friends.
 
-import { state, ctx, on, emit } from "../core/state.js";
+import { state, ctx, on, emit, applySettingsBatch } from "../core/state.js";
 import { LS, debounce } from "../core/util.js";
 import { afterStyle } from "../map/map.js";
+import { bookmarks, replaceBookmarks } from "./tours.js";
 
 // Per-parcel colourways for a property. Each entry is a start/end colour pair;
 // adjacent lots are interpolated so the parcel strip reads as a gentle gradient
@@ -198,11 +199,11 @@ async function getOrCreateDeviceKey() {
   return crypto.subtle.importKey("raw", rawBytes, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
 }
 
-export async function derivePassphraseKey(passphrase, saltU8, iterations = 120000) {
+export async function derivePassphraseKey(passphrase, saltU8, iterations = 310000, hashAlg = "SHA-512") {
   const enc = new TextEncoder();
   const baseKey = await crypto.subtle.importKey("raw", enc.encode(passphrase), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(
-    { name: "PBKDF2", salt: saltU8, iterations, hash: "SHA-256" },
+    { name: "PBKDF2", salt: saltU8, iterations, hash: hashAlg },
     baseKey,
     { name: "AES-GCM", length: 256 },
     false,
@@ -225,17 +226,18 @@ export async function encryptPayload(payloadObj, passphrase = "") {
   let key;
   let kdf = "device-aes256-gcm";
   let saltB64 = null;
-  const iterations = 120000;
+  let iterations = 310000;
 
   if (passphrase && passphrase.length > 0) {
     const salt = crypto.getRandomValues(new Uint8Array(16));
     saltB64 = u8ToB64(salt);
-    key = await derivePassphraseKey(passphrase, salt, iterations);
-    kdf = "pbkdf2-sha256";
+    key = await derivePassphraseKey(passphrase, salt, iterations, "SHA-512");
+    kdf = "pbkdf2-sha512";
   } else if (customPassphraseKey) {
     key = customPassphraseKey.key;
     saltB64 = customPassphraseKey.saltB64;
-    kdf = "pbkdf2-sha256";
+    kdf = customPassphraseKey.kdf || "pbkdf2-sha512";
+    iterations = customPassphraseKey.iterations || 310000;
   } else {
     key = await getOrCreateDeviceKey();
   }
@@ -245,7 +247,7 @@ export async function encryptPayload(payloadObj, passphrase = "") {
     format: "atlas-vault-v2",
     cipher: "AES-256-GCM",
     kdf,
-    iterations: kdf === "pbkdf2-sha256" ? iterations : undefined,
+    iterations: kdf.startsWith("pbkdf2-") ? iterations : undefined,
     salt: saltB64 || undefined,
     iv: u8ToB64(iv),
     created_at: new Date().toISOString(),
@@ -263,10 +265,12 @@ export async function decryptPayload(envelope, passphrase = "") {
   const ct = b64ToU8(envelope.data);
   let key = null;
 
-  if (envelope.kdf === "pbkdf2-sha256") {
+  if (envelope.kdf === "pbkdf2-sha256" || envelope.kdf === "pbkdf2-sha512") {
+    const hashAlg = envelope.kdf === "pbkdf2-sha512" ? "SHA-512" : "SHA-256";
+    const iters = envelope.iterations || (hashAlg === "SHA-512" ? 310000 : 120000);
     if (passphrase) {
       const salt = b64ToU8(envelope.salt);
-      key = await derivePassphraseKey(passphrase, salt, envelope.iterations || 120000);
+      key = await derivePassphraseKey(passphrase, salt, iters, hashAlg);
     } else if (customPassphraseKey) {
       key = customPassphraseKey.key;
     } else {
@@ -282,25 +286,155 @@ export async function decryptPayload(envelope, passphrase = "") {
   return JSON.parse(new TextDecoder().decode(new Uint8Array(ptBuf)));
 }
 
+let suppressServerPush = false;
+
+export function collectUserData() {
+  return {
+    version: 2,
+    saved_at: Date.now(),
+    root: tree.root,
+    history: tree.history || [],
+    bookmarks: bookmarks(),
+    settings: state.settings,
+  };
+}
+
+function hasAnyLocalItems() {
+  if ((tree.history || []).length > 0 || bookmarks().length > 0) return true;
+  let found = false;
+  walk((n) => {
+    if (n.id !== "my" && n.id !== "props" && n.id !== "temp") {
+      found = true;
+      return false;
+    }
+  });
+  return found;
+}
+
+function mergeNodes(dstList, srcList) {
+  let added = false;
+  for (const s of srcList || []) {
+    const d = dstList.find((x) => x.id === s.id);
+    if (!d) {
+      dstList.push(s);
+      added = true;
+    } else if (Array.isArray(s.children) && Array.isArray(d.children)) {
+      if (mergeNodes(d.children, s.children)) added = true;
+    }
+  }
+  return added;
+}
+
+export async function applyUserData(rawPayload, { merge = false } = {}) {
+  let dec = rawPayload;
+  if (dec && dec.client_encrypted && dec.envelope) {
+    dec = await decryptPayload(dec.envelope);
+  }
+  if (!dec || typeof dec !== "object") return false;
+
+  suppressServerPush = true;
+  try {
+    if (Array.isArray(dec.root)) {
+      if (merge) {
+        mergeNodes(tree.root, dec.root);
+      } else {
+        tree.root = dec.root;
+      }
+      if (!tree.root.find((n) => n.id === "my")) tree.root.unshift(fresh().root[0]);
+      if (!tree.root.find((n) => n.id === "props")) {
+        const idx = tree.root.findIndex((n) => n.id === "temp");
+        if (idx >= 0) tree.root.splice(idx, 0, fresh().root[1]);
+        else tree.root.push(fresh().root[1]);
+      }
+      if (!tree.root.find((n) => n.id === "temp")) tree.root.push(fresh().root[2]);
+    }
+    if (Array.isArray(dec.history)) {
+      if (merge) {
+        const seen = new Set((tree.history || []).map((x) => x.sel || x.title));
+        for (const h of dec.history) {
+          const k = h.sel || h.title;
+          if (!seen.has(k)) { tree.history.push(h); seen.add(k); }
+        }
+        tree.history = tree.history.slice(0, 50);
+      } else {
+        tree.history = dec.history.slice(0, 50);
+      }
+      LS.set(HISTORY_LEGACY_KEY, tree.history.slice(0, 20));
+    }
+    if (Array.isArray(dec.bookmarks)) {
+      if (merge) {
+        const curBm = bookmarks();
+        const seenNm = new Set(curBm.map((b) => b.name));
+        const mergedBm = [...curBm];
+        for (const b of dec.bookmarks) if (!seenNm.has(b.name)) mergedBm.push(b);
+        replaceBookmarks(mergedBm, "vault_sync");
+      } else {
+        replaceBookmarks(dec.bookmarks, "vault_sync");
+      }
+    }
+    if (dec.settings && typeof dec.settings === "object") {
+      applySettingsBatch(dec.settings);
+    }
+    await persistEncryptedVault();
+    drawMap();
+    emit("places");
+    emit("history");
+    emit("placesSync");
+    return true;
+  } finally {
+    suppressServerPush = false;
+  }
+}
+
+export async function syncToServerNow({ initial = false, force = false } = {}) {
+  if (!state.account?.authenticated) return { skipped: true };
+  if (initial && !force && !hasAnyLocalItems()) return { skipped: true };
+  const data = collectUserData();
+  const payload = customPassphraseKey
+    ? { client_encrypted: true, envelope: await encryptPayload(data) }
+    : data;
+  const { saveServerVault } = await import("../core/account.js");
+  return saveServerVault(payload, 0);
+}
+
+export async function pullFromServerNow({ mergeOnLogin = false } = {}) {
+  if (!state.account?.authenticated) return { loaded: false };
+  const { loadServerVault } = await import("../core/account.js");
+  const vd = await loadServerVault();
+  if (!vd?.has_vault || !vd.payload) {
+    if (mergeOnLogin && hasAnyLocalItems()) {
+      await syncToServerNow({ initial: true });
+    }
+    return { loaded: false };
+  }
+  await applyUserData(vd.payload, { merge: mergeOnLogin });
+  if (mergeOnLogin && hasAnyLocalItems()) {
+    await syncToServerNow({ force: true }).catch(() => {});
+  }
+  return { loaded: true, rev: vd.rev };
+}
+
+const scheduleServerSync = debounce(() => {
+  if (state.account?.authenticated && !suppressServerPush) {
+    syncToServerNow().catch(() => {});
+  }
+}, 1200);
+
 async function persistEncryptedVault() {
   try {
-    const bookmarksList = LS.get("atlas.bookmarks.v1", []);
-    const payload = {
-      version: 2,
-      saved_at: Date.now(),
-      root: tree.root,
-      history: tree.history || [],
-      bookmarks: bookmarksList,
-    };
+    const payload = collectUserData();
     const env = await encryptPayload(payload);
     LS.set(VAULT_LS_KEY, env);
     await idbSet("vault_envelope_v2", env);
     // Keep plaintext legacy key removed once encrypted vault is written so no raw PII lingers in localStorage!
     LS.del(LEGACY_KEY);
     vaultMeta.lastSavedAt = Date.now();
-    vaultMeta.kdf = env.kdf === "pbkdf2-sha256" ? "PBKDF2-SHA256" : "DeviceKey-256";
-    vaultMeta.hasCustomPassphrase = env.kdf === "pbkdf2-sha256";
+    vaultMeta.kdf = env.kdf === "pbkdf2-sha512" ? "PBKDF2-SHA512" : env.kdf === "pbkdf2-sha256" ? "PBKDF2-SHA256" : "DeviceKey-256";
+    vaultMeta.hasCustomPassphrase = env.kdf.startsWith("pbkdf2-");
     emit("placesSync");
+    if (state.account?.authenticated && !suppressServerPush) {
+      scheduleServerSync();
+    }
   } catch (e) {
     console.warn("Vault save warning:", e);
   }
@@ -389,10 +523,10 @@ async function restoreEncryptedVault() {
       await persistEncryptedVault();
       return;
     }
-    if (env.kdf === "pbkdf2-sha256" && !customPassphraseKey) {
+    if ((env.kdf === "pbkdf2-sha256" || env.kdf === "pbkdf2-sha512") && !customPassphraseKey) {
       vaultMeta.passphraseLocked = true;
       vaultMeta.hasCustomPassphrase = true;
-      vaultMeta.kdf = "PBKDF2-SHA256";
+      vaultMeta.kdf = env.kdf === "pbkdf2-sha512" ? "PBKDF2-SHA512" : "PBKDF2-SHA256";
       emit("placesSync");
       return;
     }
@@ -436,8 +570,8 @@ export async function setVaultPassphrase(passphrase) {
     return true;
   }
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  const key = await derivePassphraseKey(passphrase, salt, 120000);
-  customPassphraseKey = { key, saltB64: u8ToB64(salt) };
+  const key = await derivePassphraseKey(passphrase, salt, 310000, "SHA-512");
+  customPassphraseKey = { key, saltB64: u8ToB64(salt), kdf: "pbkdf2-sha512", iterations: 310000 };
   vaultMeta.hasCustomPassphrase = true;
   vaultMeta.passphraseLocked = false;
   await persistEncryptedVault();
@@ -450,9 +584,11 @@ export async function unlockVaultWithPassphrase(passphrase) {
   if (!env) throw new Error("No encrypted vault found.");
   const dec = await decryptPayload(env, passphrase);
   if (env.salt) {
+    const hashAlg = env.kdf === "pbkdf2-sha512" ? "SHA-512" : "SHA-256";
+    const iters = env.iterations || (hashAlg === "SHA-512" ? 310000 : 120000);
     const salt = b64ToU8(env.salt);
-    const key = await derivePassphraseKey(passphrase, salt, env.iterations || 120000);
-    customPassphraseKey = { key, saltB64: env.salt };
+    const key = await derivePassphraseKey(passphrase, salt, iters, hashAlg);
+    customPassphraseKey = { key, saltB64: env.salt, kdf: env.kdf, iterations: iters };
   }
   if (dec && Array.isArray(dec.root)) tree.root = dec.root;
   if (dec && Array.isArray(dec.history)) tree.history = dec.history;
@@ -951,11 +1087,29 @@ function ensureMyPlaceLayers(map) {
 }
 
 export async function pullSync() {
-  // No-op for server: Atlas never stores user places on the server.
+  if (state.account?.authenticated) {
+    await pullFromServerNow({ mergeOnLogin: false });
+    return;
+  }
   await restoreEncryptedVault();
 }
 
+let bootPullUserId = "";
 export function install() {
   afterStyle((map) => drawMap(map), 72);
   restoreEncryptedVault();
+  on("bookmarks", (_, detail) => {
+    if (detail !== "vault_sync" && state.account?.authenticated && !suppressServerPush) scheduleServerSync();
+  });
+  on("settings", (detail) => {
+    if (detail !== "vault_sync" && state.account?.authenticated && !suppressServerPush) scheduleServerSync();
+  });
+  on("account", (acct) => {
+    if (!acct?.authenticated) { bootPullUserId = ""; return; }
+    const uid = acct.user?.id || "";
+    if (uid && uid !== bootPullUserId) {
+      bootPullUserId = uid;
+      pullFromServerNow({ mergeOnLogin: true }).catch(() => {});
+    }
+  });
 }

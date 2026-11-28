@@ -14,6 +14,13 @@ export const bookmarks = () => list;
 export const tourState = () => tour;
 const save = () => { LS.set(KEY, list); emit("bookmarks"); };
 
+export function replaceBookmarks(nextList, detail = "vault_sync") {
+  if (!Array.isArray(nextList)) return;
+  list = nextList;
+  LS.set(KEY, list);
+  emit("bookmarks", detail);
+}
+
 export function addBookmark(name) {
   const m = ctx.map, c = m.getCenter();
   list.push({

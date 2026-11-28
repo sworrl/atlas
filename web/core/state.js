@@ -34,6 +34,7 @@ export const state = {
   sky: { terminator: false, lights: false, stars: true, sats: false, satGroup: "stations", satNorad: null, clearAtmo: false },
   settings: { ...DEFAULT_SETTINGS, ...LS.get("atlas.settings", {}) },
   whoami: null,
+  account: { loaded: false, authenticated: false, user: null, vault: null, sessions: [], security: null, allow_registration: true },
   online: true,
 };
 
@@ -69,6 +70,13 @@ export function setSetting(k, v) {
   state.settings = { ...state.settings, [k]: v };
   LS.set("atlas.settings", state.settings);
   emit("settings", k);
+}
+
+export function applySettingsBatch(partial) {
+  if (!partial || typeof partial !== "object") return;
+  state.settings = { ...DEFAULT_SETTINGS, ...state.settings, ...partial };
+  LS.set("atlas.settings", state.settings);
+  emit("settings", "vault_sync");
 }
 
 // Shared runtime registries (not view state): map, catalogue, modules.

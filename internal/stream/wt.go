@@ -267,7 +267,15 @@ func ListenH3(ctx context.Context, addr string, certs *CertLoader, h http.Handle
 	if _, err := certs.Get(nil); err != nil {
 		return err
 	}
-	tlsConf := http3.ConfigureTLSConfig(&tls.Config{GetCertificate: certs.Get, MinVersion: tls.VersionTLS13})
+	tlsConf := http3.ConfigureTLSConfig(&tls.Config{
+		GetCertificate: certs.Get,
+		MinVersion:     tls.VersionTLS13,
+		CurvePreferences: []tls.CurveID{
+			tls.X25519MLKEM768,
+			tls.X25519,
+			tls.CurveP256,
+		},
+	})
 	h3 := &http3.Server{
 		Addr:      addr,
 		TLSConfig: tlsConf,

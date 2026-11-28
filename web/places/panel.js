@@ -8,7 +8,8 @@ import { el, esc, icon, $, $$, copyText, nf, ago } from "../core/util.js";
 import { format } from "../core/coords.js";
 import { fmtDist, fmtArea, fmtElev, compassPoint, fmtDeg } from "../core/units.js";
 import * as S from "./store.js";
-import { openRight, closeRight, rightKey, openModal, closeModal } from "../ui/panels.js";
+import { state as appState } from "../core/state.js";
+import { openLeft, openRight, closeRight, rightKey, openModal, closeModal } from "../ui/panels.js";
 import { toast } from "../ui/toast.js";
 import { flyTo } from "../map/nav.js";
 import { actionsRow, centroid } from "../ui/card.js";
@@ -218,6 +219,9 @@ function drawSync() {
     return;
   }
 
+  const acct = appState.account;
+  const isReg = Boolean(acct?.authenticated && acct?.user);
+
   syncEl.append(
     el("div", {
       style: {
@@ -230,14 +234,24 @@ function drawSync() {
       },
     },
       el("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" } },
-        el("strong", { style: { color: "var(--ok)" } }, "🛡️ Zero-Server-PII Encrypted Local Vault"),
-        el("span.pill", { style: { fontSize: "10.5px" } }, st.hasCustomPassphrase ? "AES-256 + Passphrase" : "AES-256-GCM"),
+        el("strong", { style: { color: "var(--ok)" } }, isReg ? `Server Vault Synced (${acct.user.username})` : "Guest Mode: Local Encrypted Vault"),
+        el("span.pill", { style: { fontSize: "10.5px" } }, isReg ? "ML-KEM-1024 + AES-256-GCM" : (st.hasCustomPassphrase ? "PBKDF2-SHA512 + AES" : "AES-256-GCM Local")),
       ),
       el("div.muted", { style: { marginTop: "3px", fontSize: "11.5px" } },
-        "Saved exclusively in your browser's persistent encrypted storage (IndexedDB + WebCrypto). Zero personal locations or search history are stored on the Atlas server.",
+        isReg
+          ? "Registered account active. Places, parcels, bookmarks, history, and settings sync automatically to the server under your ML-KEM-1024 keypair."
+          : "Saved exclusively in this browser's persistent encrypted storage (IndexedDB). Sign in or register in the Account panel to sync across devices with post-quantum encryption.",
       ),
       el("div.actions", { style: { marginTop: "6px", marginBottom: "0" } },
-        el("button.btn.small", { type: "button", onclick: () => openVaultModal() }, "🔐 Export / Share / Passphrase"),
+        isReg ? el("button.btn.small", {
+          type: "button",
+          onclick: async () => {
+            try { await S.syncToServerNow({ force: true }); toast("Synced to ML-KEM-1024 server vault."); }
+            catch (e) { toast(e.message || "Sync failed.", { danger: true }); }
+          },
+        }, "Sync Now") : null,
+        el("button.btn.small", { type: "button", onclick: () => openLeft("account") }, isReg ? "Account & Security" : "Register / Sign In to Sync"),
+        el("button.btn.small", { type: "button", onclick: () => openVaultModal() }, "Export / Share / Passphrase"),
       ),
     ),
   );

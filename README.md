@@ -232,3 +232,9 @@ GPL-3.0-or-later. See [LICENSE](LICENSE). Data sources keep their own licences; 
 
 - **Runtime worksheet seeds:** Place seed JSON files in the directory configured by `worksheet_seeds_dir` (outside the repo, e.g. `/etc/atlas/worksheets`) and map short URLs in `worksheet_shortcuts` inside `/etc/atlas/atlas.json` without committing private datasets.
 - **External project adapters:** Sample adapter definitions live in `deploy/adapters/` (SpectraNode, Home Assistant, Duskfall, WanderMage) alongside `deploy/adapters/README.md` for Gattrose-NG and BeaconFix push layers.
+
+## User Accounts & Post-Quantum Server Vault
+
+- **Unregistered guests:** Stay 100% local in browser storage (AES-256-GCM IndexedDB vault with optional client passphrase via PBKDF2-SHA512). Zero user data is stored on the server.
+- **Registered users:** Open the Account panel to register with Argon2id (64 MiB, t=3, p=4), 8 single-use SHA3-256 recovery codes, and an isolated NIST FIPS 203 `ML-KEM-1024` keypair. When signed in, places, property parcels, bookmarks, history, and settings automatically sync to the server encrypted under `ML-KEM-1024 + HKDF-SHA3-256 + AES-256-GCM`, alongside TLS 1.3 `X25519MLKEM768` transport on HTTP/3.
+- **Configuration:** Set `"allow_registration": false` in `atlas.json` to close public signups on a deployment, or override `"pq_master_key_path"` (defaults to `<state_db dir>/pq_vault.key`, mode `0600`).

@@ -19,7 +19,9 @@ type Config struct {
 	WebDir             string             `json:"web_dir"`
 	WorksheetSeedsDir  string             `json:"worksheet_seeds_dir,omitempty"`
 	WorksheetShortcuts map[string]string  `json:"worksheet_shortcuts,omitempty"`
-	ScienceDir  string             `json:"science_dir"`
+	PQMasterKeyPath    string             `json:"pq_master_key_path,omitempty"`
+	AllowRegistration  *bool              `json:"allow_registration,omitempty"`
+	ScienceDir         string             `json:"science_dir"`
 	SciData     string             `json:"sci_data"`
 	TLEDir      string             `json:"tle_dir"`
 	LANOpenRead bool               `json:"lan_open_read"`

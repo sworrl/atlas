@@ -89,3 +89,22 @@ All admin endpoints need the `admin` scope:
 - `GET /metrics` (Prometheus)
 
 `GET /api/health` is public.
+
+## User Accounts & Post-Quantum Encrypted Vault
+
+Unregistered guests keep places, bookmarks, history, and settings in browser IndexedDB only. Registered accounts use Argon2id password hashing, 256-bit opaque session tokens (`atlas_session` HttpOnly SameSite=Strict cookie or `Authorization: Bearer atpq_...`, stored SHA3-256 hashed), and per-user `ML-KEM-1024 + HKDF-SHA3-256 + AES-256-GCM` server vaults.
+
+| Method / path | Auth | Notes |
+|---|---|---|
+| `GET /api/account/me` | optional | Returns `{authenticated:false, guest_mode:"local_only", security}` for guests or `{authenticated:true, user, vault, sessions, security}` |
+| `POST /api/account/register` | public (rate-limited) | Creates user, ML-KEM-1024 keypair, 8 one-time recovery codes, and session cookie (can disable with `allow_registration: false`) |
+| `POST /api/account/login` | public (rate-limited) | Verifies Argon2id password and sets session cookie |
+| `POST /api/account/logout` | session | Ends current session or all sessions (`{all: true}`) |
+| `POST /api/account/password` | session | Changes password (`{current_password, new_password}`) |
+| `POST /api/account/recover` | public (rate-limited) | Consumes one-time recovery code, resets password, revokes prior sessions, keeps vault intact |
+| `POST /api/account/rotate-kem` | session | Generates new `ML-KEM-1024` keypair and re-encrypts any stored vault |
+| `DELETE /api/account/sessions/{sid}` | session | Revokes a device session |
+| `DELETE /api/account` | session | Verifies password and deletes account, sessions, recovery codes, and vault |
+| `GET /api/account/vault` | session (`401` if guest) | Decapsulates `ML-KEM-1024` ciphertext and returns `{has_vault, rev, payload, ...}` |
+| `PUT /api/account/vault` | session (`401` if guest) | Encrypts `{expected_rev, payload}` with fresh `ML-KEM-1024` encapsulation + `AES-256-GCM` |
+| `DELETE /api/account/vault` | session | Deletes server vault copy without removing the account |

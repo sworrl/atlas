@@ -13,6 +13,7 @@ import * as panels from "./ui/panels.js";
 import { createMap, setBasemap, applyTerrain, applyProjection } from "./map/map.js";
 import { startFPS } from "./core/gpu.js";
 import * as layers from "./map/layers.js";
+import * as account from "./core/account.js";
 import * as poi from "./map/poi.js";
 import * as vector from "./map/vector.js";
 import * as nav from "./map/nav.js";
@@ -119,8 +120,9 @@ function registerPanes() {
   panels.registerPane({ id: "time", label: "Time", icon: "time", render: (n) => n.append(el("p", "The timeline is in the bottom dock.")), onShow: () => { panels.closeLeft(); timeline.toggleTimeline(); } });
   lazyPane("sky", "Sky", "sky", () => import("./map/sky.js"));
   lazyPane("offline", "Offline areas", "offline", () => import("./tools/offline.js"));
+  account.registerAccountPane(panels.registerPane);
   settings.install(panels.registerPane);
-  panels.buildRail(["results", "layers", "legend", "basemaps", "places", "worksheets", "tools", "time", "sky", "offline", "|", "settings"], ["results", "layers", "places", "worksheets", "tools"]);
+  panels.buildRail(["results", "layers", "legend", "basemaps", "places", "worksheets", "tools", "time", "sky", "offline", "|", "account", "settings"], ["results", "layers", "places", "worksheets", "account"]);
   const rail = $("#rail");
   if (rail && !$("#btnProperty")) {
     const b = el("button#btnProperty", {
@@ -287,6 +289,7 @@ async function boot() {
   compare.install();
   locate.install({ hadBootCamera });
   places.install();
+  account.installAccount();
   route.install();
   lookTowards.install();
   journeySim.install();

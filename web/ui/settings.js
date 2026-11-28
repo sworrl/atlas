@@ -19,6 +19,7 @@ import {
 } from "../core/passkey.js";
 import { el } from "../core/util.js";
 import { FORMATS, FORMAT_NAMES } from "../core/coords.js";
+import { openLeft } from "./panels.js";
 import { SKINS } from "./theme.js";
 import { setBasemap } from "../map/map.js";
 import { banner, toast } from "./toast.js";
@@ -39,6 +40,24 @@ function render(node) {
 function draw() {
   if (!root) return;
   root.innerHTML = "";
+  const acct = state.account;
+  const isReg = Boolean(acct?.authenticated && acct?.user);
+  root.append(
+    el("div.acct-box", { style: { marginBottom: "10px" } },
+      el("div.acct-row-between",
+        el("strong", isReg ? `Signed in: ${acct.user.username}` : "Guest Mode (Local Storage Only)"),
+        el("span.pill", isReg ? "ML-KEM-1024 Vault" : "Unregistered"),
+      ),
+      el("p.muted", { style: { fontSize: "11.5px", margin: "4px 0 6px" } },
+        isReg
+          ? "Your places, bookmarks, and settings sync to your server-side post-quantum encrypted vault."
+          : "Unregistered users store all personal data in local encrypted browser storage only.",
+      ),
+      el("div.actions", { style: { margin: 0 } },
+        el("button.primary.small", { type: "button", onclick: () => openLeft("account") }, isReg ? "Manage Account & Sync" : "Open Account / Sign In"),
+      ),
+    ),
+  );
   root.append(
     sel("Units", "units", [["imperial", "Imperial (ft, mi)"], ["metric", "Metric (m, km)"], ["nautical", "Nautical (nmi, kn)"]]),
     sel("Coordinate format", "coordFormat", FORMATS.map((f) => [f, FORMAT_NAMES[f]])),

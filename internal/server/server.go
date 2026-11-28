@@ -31,7 +31,9 @@ import (
 	"github.com/sworrl/atlas/internal/seed"
 	"github.com/sworrl/atlas/internal/store"
 	"github.com/sworrl/atlas/internal/tiles"
+	"github.com/sworrl/atlas/internal/users"
 	"github.com/sworrl/atlas/internal/worksheets"
+	"golang.org/x/time/rate"
 )
 
 type Server struct {
@@ -45,7 +47,11 @@ type Server struct {
 	Gaz     *gaz.Gaz
 	Route      *route.Service
 	Worksheets *worksheets.Store
+	Users      *users.Store
 	Science http.Handler // mounted at /api/sci/ when available
+
+	authLimMu sync.Mutex
+	authLim   map[string]*rate.Limiter
 	// Extra route registrations from optional modules (stream, edge, ...).
 	Extra   []func(mux *http.ServeMux, need func(scope string, h http.HandlerFunc) http.HandlerFunc)
 	started time.Time
@@ -153,6 +159,13 @@ func New(cfg *Config) (*Server, error) {
 		return nil, fmt.Errorf("worksheets seed: %w", err)
 	}
 	s.Worksheets = wsStore
+	masterKeyPath := cfg.PQMasterKeyPath
+	if masterKeyPath == "" && cfg.StateDB != "" && cfg.StateDB != ":memory:" {
+		masterKeyPath = filepath.Join(filepath.Dir(cfg.StateDB), "pq_vault.key")
+	}
+	if s.Users, err = users.Open(sdb, masterKeyPath); err != nil {
+		return nil, fmt.Errorf("users: %w", err)
+	}
 	go s.autoSeedCurrentPosition()
 	return s, nil
 }
@@ -388,6 +401,24 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/auth/passkey/pair-redeem", s.passkeyPairRedeem)
 	mux.HandleFunc("DELETE /api/auth/passkey/{id}", s.need(auth.ScopeAdmin, s.passkeyDelete))
 	mux.HandleFunc("OPTIONS /api/auth/passkey/", func(w http.ResponseWriter, r *http.Request) {
+		cors(w)
+		w.WriteHeader(204)
+	})
+
+	// registered user accounts & post-quantum encrypted vaults (guests stay local-only)
+	mux.HandleFunc("GET /api/account/me", s.accountMe)
+	mux.HandleFunc("POST /api/account/register", s.accountRegister)
+	mux.HandleFunc("POST /api/account/login", s.accountLogin)
+	mux.HandleFunc("POST /api/account/logout", s.accountLogout)
+	mux.HandleFunc("POST /api/account/password", s.needUser(s.accountChangePassword))
+	mux.HandleFunc("POST /api/account/recover", s.accountRecover)
+	mux.HandleFunc("POST /api/account/rotate-kem", s.needUser(s.accountRotateKEM))
+	mux.HandleFunc("DELETE /api/account/sessions/{sid}", s.needUser(s.accountRevokeSession))
+	mux.HandleFunc("DELETE /api/account", s.needUser(s.accountDelete))
+	mux.HandleFunc("GET /api/account/vault", s.needUser(s.accountVaultGet))
+	mux.HandleFunc("PUT /api/account/vault", s.needUser(s.accountVaultPut))
+	mux.HandleFunc("DELETE /api/account/vault", s.needUser(s.accountVaultDelete))
+	mux.HandleFunc("OPTIONS /api/account/", func(w http.ResponseWriter, r *http.Request) {
 		cors(w)
 		w.WriteHeader(204)
 	})
@@ -2281,11 +2312,11 @@ func (s *Server) storagePublic(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{
 		"ok": true,
 		"privacy_architecture": map[string]any{
-			"server_pii_stored":      false,
-			"search_history_logged":  false,
-			"personal_places_stored": false,
-			"vault_encryption":       "Client-Side WebCrypto AES-256-GCM + PBKDF2-SHA256 (IndexedDB Persistent Local Vault)",
-			"note":                   "Atlas is a pure geospatial engine. Your saved locations, property boundaries, and search history live exclusively in your browser's encrypted local vault and can be exported/shared as encrypted .atlasvault bundles.",
+			"guest_mode":                 "local_only",
+			"search_history_logged":      false,
+			"registered_vault_cipher":    "ML-KEM-1024 + HKDF-SHA3-256 + AES-256-GCM",
+			"vault_encryption":           "Guest: WebCrypto AES-256-GCM (IndexedDB) | Registered: ML-KEM-1024 + AES-256-GCM",
+			"note":                       "Unregistered visitors use client-side browser encrypted storage only (zero server account or user data). Registered accounts optionally sync an encrypted vault sealed under per-user ML-KEM-1024 (NIST FIPS 203) keys.",
 		},
 		"engine": map[string]any{
 			"dedup_architecture":  "BLAKE2b/SHA-256 Content-Addressed Blob Store (9-byte pointer references + canonical ocean/empty collapse)",
